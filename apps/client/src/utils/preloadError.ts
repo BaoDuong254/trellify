@@ -1,3 +1,7 @@
+import { type LazyExoticComponent, lazy } from "react";
+
+type LazyComponent = Awaited<ReturnType<Parameters<typeof lazy>[0]>>["default"];
+
 const RELOAD_FLAG = "chunk-reload-attempted";
 const CACHE_BUST_PARAM = "v";
 
@@ -8,6 +12,10 @@ const stripCacheBustParam = (): void => {
   url.searchParams.delete(CACHE_BUST_PARAM);
   window.history.replaceState(window.history.state, "", url.toString());
 };
+
+export const lazyWithReload = <T extends LazyComponent>(
+  load: () => Promise<{ default: T } | undefined>
+): LazyExoticComponent<T> => lazy(() => load().then((module) => module ?? new Promise<never>(() => {})));
 
 export const reloadOnStalePreload = (): void => {
   stripCacheBustParam();

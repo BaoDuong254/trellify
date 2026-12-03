@@ -35,7 +35,7 @@ import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
 import { cloneDeep } from "lodash";
 import { useConfirm } from "material-ui-confirm";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
 
@@ -67,6 +67,7 @@ import type { AppDispatch } from "src/redux/store";
 import { selectCurrentUser } from "src/redux/user/userSlice";
 import { cardVersion, normalizeBoard } from "src/utils/board";
 import { cloudinaryImage } from "src/utils/formatters";
+import { lazyWithReload } from "src/utils/preloadError";
 import { singleFileValidator } from "src/utils/validators";
 
 import CardActivitySection from "./CardActivitySection";
@@ -77,7 +78,7 @@ import CardHistorySection from "./CardHistorySection";
 import CardLabelsPopover from "./CardLabelsPopover";
 import CardUserGroup from "./CardUserGroup";
 
-const CardDescriptionMdEditor = lazy(() => import("./CardDescriptionMdEditor"));
+const CardDescriptionMdEditor = lazyWithReload(() => import("./CardDescriptionMdEditor"));
 
 const SidebarItem = styled(Box)(({ theme }) => ({
   position: "relative",

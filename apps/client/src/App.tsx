@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/react";
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { useSelector } from "react-redux";
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
 
@@ -9,17 +9,17 @@ import AuthLayout from "src/layouts/AuthLayout";
 import LoginForm from "src/pages/Auth/LoginForm";
 import { selectCurrentUser } from "src/redux/user/userSlice";
 import type { User } from "src/types/user.type";
+import { lazyWithReload } from "src/utils/preloadError";
 
-// Lazy load page components
-const NotFound = lazy(() => import("src/pages/NotFound/NotFound"));
-const Board = lazy(() => import("src/pages/Boards/_id"));
-const AccountVerification = lazy(() => import("src/pages/Auth/AccountVerification"));
-const Settings = lazy(() => import("src/pages/Settings/Settings"));
-const Boards = lazy(() => import("src/pages/Boards"));
-const ResetPasswordForm = lazy(() => import("src/pages/Auth/ResetPasswordForm"));
-const RegisterForm = lazy(() => import("src/pages/Auth/RegisterForm"));
-const ForgotPasswordForm = lazy(() => import("src/pages/Auth/ForgotPasswordForm"));
-const ConfirmLayout = lazy(() => import("src/layouts/ConfirmLayout"));
+const NotFound = lazyWithReload(() => import("src/pages/NotFound/NotFound"));
+const Board = lazyWithReload(() => import("src/pages/Boards/_id"));
+const AccountVerification = lazyWithReload(() => import("src/pages/Auth/AccountVerification"));
+const Settings = lazyWithReload(() => import("src/pages/Settings/Settings"));
+const Boards = lazyWithReload(() => import("src/pages/Boards"));
+const ResetPasswordForm = lazyWithReload(() => import("src/pages/Auth/ResetPasswordForm"));
+const RegisterForm = lazyWithReload(() => import("src/pages/Auth/RegisterForm"));
+const ForgotPasswordForm = lazyWithReload(() => import("src/pages/Auth/ForgotPasswordForm"));
+const ConfirmLayout = lazyWithReload(() => import("src/layouts/ConfirmLayout"));
 
 const SentryRoutes = Sentry.wrapReactRouterRouting(Routes);
 
