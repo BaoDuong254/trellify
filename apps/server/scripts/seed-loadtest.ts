@@ -47,6 +47,7 @@ interface SeededUser {
 interface SeedFile {
   users: SeededUser[];
   sharedBoards: SeededBoard[];
+  teamBoards: SeededBoard[];
 }
 
 const readCount = (name: string, fallback: number): number => {
@@ -211,6 +212,22 @@ const seed = async (): Promise<void> => {
     }
   }
 
+  const teamSize = readCount("SEED_TEAM_SIZE", 20);
+  const teamCount = Math.ceil(userCount / teamSize);
+  const teamBoards = await mapWithConcurrency(
+    Array.from({ length: teamCount }),
+    concurrency,
+    async (_, teamIndex): Promise<SeededBoard> => {
+      const members = users.filter((_user, userIndex) => userIndex % teamCount === teamIndex);
+      const [teamOwner, ...rest] = members;
+      if (!teamOwner) throw new Error(`Team ${teamIndex} has no members`);
+      const board = await seedBoard(teamOwner.userId, `team-${teamIndex}`, "small");
+      for (const member of rest) await boardModel.pushMemberIds(board.boardId, member.userId);
+      return board;
+    }
+  );
+  logger.info(`Seeded ${teamCount} team boards of up to ${teamSize} members each`);
+
   const commentsPerCard = readCount("SEED_COMMENTS_PER_CARD", 0);
   if (commentsPerCard > 0) {
     const comments = Array.from({ length: commentsPerCard }, (_, index) => ({
@@ -229,7 +246,7 @@ const seed = async (): Promise<void> => {
   }
 
   const target = outputPath();
-  const payload: SeedFile = { users, sharedBoards };
+  const payload: SeedFile = { users, sharedBoards, teamBoards };
   // eslint-disable-next-line security/detect-non-literal-fs-filename
   mkdirSync(path.dirname(target), { recursive: true });
   // eslint-disable-next-line security/detect-non-literal-fs-filename
@@ -239,11 +256,12 @@ const seed = async (): Promise<void> => {
     (total, user) => total + user.boards.reduce((sum, b) => sum + b.cardIds.length, 0),
     0
   );
-  const sharedCards = sharedBoards.reduce((total, board) => total + board.cardIds.length, 0);
+  const sharedCards = [...sharedBoards, ...teamBoards].reduce((total, board) => total + board.cardIds.length, 0);
 
   logger.info(
     `Seeded ${userCount} users, ${userCount * boardsPerUser} owned boards (small), ` +
       `${sharedBoards.length} shared boards (${mediumBoards} medium + ${largeBoards} large), ` +
+      `${teamBoards.length} team boards, ` +
       `${ownedCards + sharedCards} cards total`
   );
   logger.info(`Wrote ${target}`);

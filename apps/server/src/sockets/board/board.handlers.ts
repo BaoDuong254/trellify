@@ -26,9 +26,19 @@ const emitBoardPresence = async (io: AppServer, boardId: string, excludeSocketId
   io.to(room).emit(SOCKET_SERVER_EVENTS.BOARD_PRESENCE, { boardId, userIds });
 };
 
+const runHandler = (event: string, handler: () => Promise<void>): void => {
+  void (async (): Promise<void> => {
+    try {
+      await handler();
+    } catch (error) {
+      logger.error(`Socket ${event} handler failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  })();
+};
+
 export const registerBoardSocketHandlers = (io: AppServer, socket: AppSocket): void => {
   socket.on(SOCKET_CLIENT_EVENTS.JOIN_BOARD, (payload, ack) => {
-    void (async (): Promise<void> => {
+    runHandler(SOCKET_CLIENT_EVENTS.JOIN_BOARD, async (): Promise<void> => {
       const parsed = BOARD_ROOM_PAYLOAD_SCHEMA.safeParse(payload);
       if (!parsed.success) {
         ack?.({ ok: false, error: SOCKET_ACK_ERRORS.INVALID_PAYLOAD });
@@ -36,29 +46,27 @@ export const registerBoardSocketHandlers = (io: AppServer, socket: AppSocket): v
       }
 
       const { boardId } = parsed.data;
-      if (!(await boardService.canUserAccessBoard(socket.data.user._id, boardId))) {
-        socket.emit(SOCKET_SERVER_EVENTS.BOARD_ACCESS_DENIED, { boardId });
-        ack?.({ ok: false, error: SOCKET_ACK_ERRORS.BOARD_ACCESS_DENIED });
-        return;
-      }
-
-      await socket.join(socketRoom.board(boardId));
-
       try {
+        if (!(await boardService.canUserAccessBoard(socket.data.user._id, boardId))) {
+          socket.emit(SOCKET_SERVER_EVENTS.BOARD_ACCESS_DENIED, { boardId });
+          ack?.({ ok: false, error: SOCKET_ACK_ERRORS.BOARD_ACCESS_DENIED });
+          return;
+        }
+        await socket.join(socketRoom.board(boardId));
         await addBoardViewer(boardId, socket.id);
       } catch (error) {
-        logger.error(`Could not register ${socket.id} as a viewer of ${boardId}: ${(error as Error).message}`);
+        logger.error(`Could not join ${socket.id} to board ${boardId}: ${(error as Error).message}`);
         ack?.({ ok: false, error: SOCKET_ACK_ERRORS.PRESENCE_UNAVAILABLE });
         return;
       }
 
       ack?.({ ok: true });
       await emitBoardPresence(io, boardId);
-    })();
+    });
   });
 
   socket.on(SOCKET_CLIENT_EVENTS.LEAVE_BOARD, (payload) => {
-    void (async (): Promise<void> => {
+    runHandler(SOCKET_CLIENT_EVENTS.LEAVE_BOARD, async (): Promise<void> => {
       const parsed = BOARD_ROOM_PAYLOAD_SCHEMA.safeParse(payload);
       if (!parsed.success) return;
 
@@ -66,7 +74,7 @@ export const registerBoardSocketHandlers = (io: AppServer, socket: AppSocket): v
       await socket.leave(socketRoom.board(boardId));
       await removeBoardViewer(boardId, socket.id);
       await emitBoardPresence(io, boardId);
-    })();
+    });
   });
 
   socket.on("disconnecting", () => {
@@ -74,10 +82,10 @@ export const registerBoardSocketHandlers = (io: AppServer, socket: AppSocket): v
       const boardId = parseBoardRoom(room);
       if (!boardId) continue;
 
-      void (async (): Promise<void> => {
+      runHandler("disconnecting", async (): Promise<void> => {
         await removeBoardViewer(boardId, socket.id);
         await emitBoardPresence(io, boardId, socket.id);
-      })();
+      });
     }
   });
 };

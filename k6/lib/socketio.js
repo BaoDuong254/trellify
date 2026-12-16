@@ -13,7 +13,7 @@ const ENGINE_IO_URL = `${WS_URL}/socket.io/?EIO=4&transport=websocket`;
 const EIO = { OPEN: "0", PING: "2", PONG: "3", MESSAGE: "4" };
 const SIO = { CONNECT: "0", EVENT: "2", ACK: "3" };
 
-export function openBoardViewer(user, boardId, holdSeconds, onClosed) {
+export function openBoardViewer(user, boardId, holdSeconds, { onJoined, onBroadcast, onClosed } = {}) {
   const socket = new WebSocket(ENGINE_IO_URL, null, {
     headers: { Cookie: `accessToken=${user.accessToken}` },
     tags: { endpoint: "socket_board", group: "socket", name: "socket_board" },
@@ -47,12 +47,14 @@ export function openBoardViewer(user, boardId, holdSeconds, onClosed) {
     if (packet.startsWith(`${SIO.ACK}1`)) {
       joined = packet.includes('"ok":true');
       if (!joined) socketJoinFailures.add(1);
+      else onJoined?.();
       return;
     }
 
     if (packet[0] === SIO.EVENT && packet.includes(BOARD_UPDATED)) {
       broadcastsReceived.add(1);
       broadcastBytes.add(data.length);
+      onBroadcast?.(data);
     }
   };
 

@@ -14,6 +14,11 @@ const SCENARIOS = {
     covers: "Cache penetration: random nonexistent board ids, expects 404",
   },
   "socket-fanout": { file: "k6/scenarios/socket-fanout.js", profile: "socket", covers: "Socket.io fan-out cost" },
+  "realtime-ccu": {
+    file: "k6/scenarios/realtime-ccu.js",
+    profile: "ccu",
+    covers: "Concurrent users: one held socket each, think time, broadcast latency",
+  },
 };
 
 const PROFILES = {
@@ -348,7 +353,7 @@ let watcher;
 
 if (watch) {
   const watchArgs = [WATCHER, "--out", watchPath];
-  const steps = ladderSteps(scenario.file, profile, passthrough);
+  const steps = profile === CAPACITY_PROFILE ? ladderSteps(scenario.file, profile, passthrough) : undefined;
   if (steps !== undefined) watchArgs.push("--steps", steps);
   watcher = spawn(process.execPath, watchArgs, { stdio: ["pipe", "ignore", "ignore"] });
   console.log(`Watching server CPU and event loop into ${watchPath}\n`);

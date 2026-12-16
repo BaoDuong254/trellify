@@ -65,16 +65,17 @@ If stdin is not a terminal and no scenario was given, it prints usage and exits 
 
 ## Scenarios
 
-| Name            | File                         | Covers                                                       |
-| --------------- | ---------------------------- | ------------------------------------------------------------ |
-| `smoke`         | `scenarios/smoke.js`         | All three flows once, sequentially                           |
-| `mixed`         | `scenarios/mixed.js`         | Main scenario: read 70% / write 25% / auth 5% in parallel    |
-| `board-read`    | `scenarios/board-read.js`    | `GET /boards` and `GET /boards/:id`                          |
-| `board-write`   | `scenarios/board-write.js`   | Create columns and cards, update, comment, move, delete      |
-| `auth`          | `scenarios/auth.js`          | `login`, `refresh_token`, `logout`                           |
-| `socket-fanout` | `scenarios/socket-fanout.js` | Holds Socket.io viewers while writers mutate the same boards |
+| Name            | File                         | Covers                                                         |
+| --------------- | ---------------------------- | -------------------------------------------------------------- |
+| `smoke`         | `scenarios/smoke.js`         | All three flows once, sequentially                             |
+| `mixed`         | `scenarios/mixed.js`         | Main scenario: read 70% / write 25% / auth 5% in parallel      |
+| `board-read`    | `scenarios/board-read.js`    | `GET /boards` and `GET /boards/:id`                            |
+| `board-write`   | `scenarios/board-write.js`   | Create columns and cards, update, comment, move, delete        |
+| `auth`          | `scenarios/auth.js`          | `login`, `refresh_token`, `logout`                             |
+| `socket-fanout` | `scenarios/socket-fanout.js` | Holds Socket.io viewers while writers mutate the same boards   |
+| `realtime-ccu`  | `scenarios/realtime-ccu.js`  | Concurrent users: each holds a socket and acts with think time |
 
-`smoke` and `socket-fanout` declare their own load shape inside the script instead of calling `scenariosFor()`, so a profile does not change how they run — `pnpm k6` does not ask for one, and passing one prints a note saying it was ignored.
+`smoke`, `socket-fanout` and `realtime-ccu` declare their own load shape inside the script instead of calling `scenariosFor()`, so a profile does not change how they run — `pnpm k6` does not ask for one, and passing one prints a note saying it was ignored.
 
 `mixed.js` reports each flow separately through `http_req_duration{group:read}` and friends, but those are latencies measured while all three flows compete for the same server. The single-flow scenarios run one flow on its own, which is what shows that flow's own ceiling.
 
@@ -140,6 +141,28 @@ Read the result from the ladder table the summary prints:
 
 One thing to know before reading a `--ts` file by hand: the `step` tag is attached when a request is **issued**, but its sample is timestamped when the request **completes**. Near the knee that gap is over a second, so a rung's samples appear in the time series slightly later than the rung's own window. That is deliberate — it is what keeps a rung's numbers free of traffic from the ramp below it.
 
+### Concurrent users: `realtime-ccu`
+
+`capacity` answers "how many requests per second"; `realtime-ccu` answers "how many people at once". Every VU is one seeded user who keeps a Socket.io connection joined to their team board for a 2-5 minute session, then reconnects as a new session. While connected the user waits 3-10s between actions: 70% reload the board, 20% create a card, 10% comment. Each user keeps at most two cards of their own alive and deletes the rest, so team boards do not grow without bound.
+
+```powershell
+$env:SEED_USERS = "1000"; $env:SEED_BOARDS_PER_USER = "1"; pnpm loadtest:seed
+pnpm k6 realtime-ccu                                      # ramp to 1000 over 5 min, hold 15 min
+pnpm k6 realtime-ccu -e CCU=200 -e CCU_HOLD=120           # smaller or shorter
+```
+
+Seed at least as many users as `CCU`; with fewer, users share tokens and the setup warns. `SEED_TEAM_SIZE` (default 20) users share each team board, which is what gives a write its fan-out.
+
+| Metric                             | Threshold    | Meaning                                                                                                                                         |
+| ---------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trellify_broadcast_latency`       | `p(95)<1000` | Write-to-visible: from just before the create request to another viewer receiving the broadcast, so it includes the write itself (budget 800ms) |
+| `trellify_socket_join_duration`    | `p(95)<1000` | Session start to the join ack                                                                                                                   |
+| `trellify_realtime_session_failed` | `rate<0.001` | Join refused, or the socket closed before its session ended                                                                                     |
+
+The latency is measurable because the card title carries its creation time (`k6-rt-<ms>-<vu>`) and every viewer runs inside the same k6 process, so writer and reader share a clock. Markers created before a viewer joined are ignored. A failed session waits a random 1-5s before reconnecting, as `socket.io-client` does; without that, one restarting pod turns every dropped socket into an instant reconnect and the run measures its own reconnect storm.
+
+Run it with `--server-replicas=3` locally and quote numbers only from `--aws`: on a laptop k6, the cluster and the 1000 sockets share one CPU. Requests per second here are low by design (1000 users is roughly 150 req/s); the cost is the full-board snapshot broadcast to every team member on each write, visible as `trellify_broadcast_bytes`.
+
 ### Which pod broke: `--watch`
 
 The ladder measures the server from the outside, so it can say a rung was slow but not why. Add `--watch` and the run also samples pod CPU from the kubelet (`kubectl get --raw /api/v1/nodes/<node>/proxy/stats/summary`, so no metrics-server is needed) and each server pod's `/metrics` through one `kubectl port-forward` per pod, then reports both tables against the same rungs. It uses the current kubectl context, so it works on kind and on the AWS cluster alike:
@@ -200,6 +223,11 @@ Run it standalone against a test you start yourself with `pnpm k6:watch --out k6
 | `SEED_BOARDS_PER_USER`        | `15`                         | Small boards per user; needs to exceed 12 for pagination to engage                                                                                                                                                                                                                                    |
 | `SEED_MEDIUM_BOARDS`          | `5`                          | Shared medium boards                                                                                                                                                                                                                                                                                  |
 | `SEED_LARGE_BOARDS`           | `5`                          | Shared large boards                                                                                                                                                                                                                                                                                   |
+| `SEED_TEAM_SIZE`              | `20`                         | Users per team board for `realtime-ccu`; user `i` belongs to team board `i % ceil(SEED_USERS / SEED_TEAM_SIZE)`                                                                                                                                                                                       |
+| `CCU`                         | `1000`                       | Concurrent users held by `realtime-ccu`                                                                                                                                                                                                                                                               |
+| `CCU_RAMP` / `CCU_HOLD`       | `300` / `900`                | Seconds to ramp to `CCU`, then seconds to hold it                                                                                                                                                                                                                                                     |
+| `SESSION_MIN` / `SESSION_MAX` | `120` / `300`                | Bounds of one user's session in seconds before the socket closes and a new session starts                                                                                                                                                                                                             |
+| `THINK_MIN` / `THINK_MAX`     | `3` / `10`                   | Seconds a `realtime-ccu` user waits between actions                                                                                                                                                                                                                                                   |
 | `SEED_COMMENTS_PER_CARD`      | `0`                          | Comments attached to every seeded card. Leave at 0 to compare against older baselines; raise it to measure payload-sensitive paths such as `board_details`                                                                                                                                            |
 
 Example:

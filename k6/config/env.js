@@ -23,6 +23,7 @@ const USERS_PATH = __ENV.USERS_PATH || "../data/users.json";
 
 export const seededUsers = new SharedArray("seeded users", () => JSON.parse(open(USERS_PATH)).users);
 export const sharedBoards = new SharedArray("shared boards", () => JSON.parse(open(USERS_PATH)).sharedBoards);
+export const teamBoards = new SharedArray("team boards", () => JSON.parse(open(USERS_PATH)).teamBoards ?? []);
 
 export function userForVU() {
   return seededUsers[(__VU - 1) % seededUsers.length];

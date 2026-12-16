@@ -429,7 +429,7 @@ tilt down
 | `k6:peak-rps`    | Peak RPS from a `--ts` time-series file       |
 | `k6:traffic-mix` | Derive the real traffic mix from Prometheus   |
 
-Scenarios: `smoke`, `mixed`, `board-read`, `board-write`, `auth`, `socket-fanout`.
+Scenarios: `smoke`, `mixed`, `board-read`, `board-write`, `auth`, `socket-fanout`, `realtime-ccu`.
 Profiles: `smoke`, `baseline`, `load`, `stress`, `spike`, `soak`, `capacity`.
 Flags: `--prom` pushes to Prometheus, `--ts` writes a time-series file for `pnpm k6:peak-rps`, `--watch` samples pod CPU and event loop lag, `--aws` runs on the EKS cluster.
 
