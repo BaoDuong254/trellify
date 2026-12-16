@@ -55,7 +55,9 @@ export const registerBoardSocketHandlers = (io: AppServer, socket: AppSocket): v
         await socket.join(socketRoom.board(boardId));
         await addBoardViewer(boardId, socket.id);
       } catch (error) {
-        logger.error(`Could not join ${socket.id} to board ${boardId}: ${(error as Error).message}`);
+        logger.error(
+          `Could not join ${socket.id} to board ${boardId}: ${error instanceof Error ? error.message : String(error)}`
+        );
         ack?.({ ok: false, error: SOCKET_ACK_ERRORS.PRESENCE_UNAVAILABLE });
         return;
       }
