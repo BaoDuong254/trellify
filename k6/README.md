@@ -163,6 +163,36 @@ The latency is measurable because the card title carries its creation time (`k6-
 
 Run it with `--server-replicas=3` locally and quote numbers only from `--aws`: on a laptop k6, the cluster and the 1000 sockets share one CPU. Requests per second here are low by design (1000 users is roughly 150 req/s); the cost is the full-board snapshot broadcast to every team member on each write, visible as `trellify_broadcast_bytes`.
 
+k6 holds about 6.7 MB per VU here, so 1000 VUs need roughly 7 GB; an 8 GB loadgen node is evicted for memory pressure around 1000 VUs. The loadgen default is therefore `m7i.2xlarge` (8 vCPU, 32 GB, room for about 4000 VUs), which needs an On-Demand vCPU quota of at least 20 next to six app nodes (`task aws:loadtest:quota`).
+
+#### Result: 1000 CCU on AWS (2026-12-17)
+
+Defaults (5 min ramp, 15 min hold), 3 server replicas on EKS `m7i.large` nodes, k6 on an `m7i.xlarge` loadgen node. All thresholds passed.
+
+| Metric                                 | Value                                        |
+| -------------------------------------- | -------------------------------------------- |
+| Sessions / failed                      | 5,603 / 0.00%                                |
+| HTTP requests / failed                 | 220,882 (143 req/s) / 0.00%                  |
+| HTTP p95: all / read / write           | 27 / 23 / 33 ms                              |
+| Socket join p95                        | 18 ms                                        |
+| Write-to-visible p50 / p95             | 20 / 54 ms                                   |
+| Broadcasts received                    | 1,647,057 (1,065/s), about 47.5 KB each      |
+| Bytes received by k6 / of it broadcast | 84.7 GB / 78.3 GB (92%), about 50 MB/s       |
+| Server CPU at 1000 CCU, 3 replicas     | 115-120% summed (about 0.4 core per replica) |
+| Mongo / Redis CPU                      | about 38% / 6%                               |
+
+Read these with three caveats. Latency is measured inside the cluster, so it excludes Cloudflare and the internet. The run before it was evicted and leaked up to about 2,000 cards onto the team boards, so snapshots were larger than a clean seed gives and the byte figures are pessimistic. The broadcast latency avg (738 ms) and max (30 min) came from a measurement bug, since fixed, in which a broadcast arriving between the server-side room join and the join ack counted every pre-existing marker; it touched about 0.04% of samples, so p50 and p95 stand.
+
+#### Bottleneck and next steps
+
+CPU is not the limit at 1000 CCU; broadcast volume is. Bytes per second grow as writes/s × (team size - 1) × snapshot size, so they grow with users, roughly with the square of team size, and with board size even when the user count stays flat. Adding replicas splits the work but leaves the total unchanged. In production every one of those bytes leaves through the Cloudflare tunnel (NAT egress on AWS, the uplink on homelab). Slow real clients would also hold 47 KB packets in per-socket buffers, which this in-cluster run cannot show.
+
+In order of effort; re-run `realtime-ccu` and compare `trellify_broadcast_bytes` and server CPU after each:
+
+1. Enable `perMessageDeflate` on the Socket.io server (`apps/server/src/sockets/index.ts`). It has been off by default since Socket.io v3. Repetitive JSON snapshots compress well, at a CPU and per-connection memory cost that needs measuring.
+2. Coalesce broadcasts per board: wait 100-200 ms and send only the newest snapshot. The per-board `inFlight` queue in `board.broadcast.ts` is the place to hang the window.
+3. Send deltas (`card:created` with the card, about 1 KB) instead of the whole snapshot, about 40x less. Needs client reducers per event and a board version so a client that misses an event refetches the snapshot, preserving the guarantee that full snapshots give today.
+
 ### Which pod broke: `--watch`
 
 The ladder measures the server from the outside, so it can say a rung was slow but not why. Add `--watch` and the run also samples pod CPU from the kubelet (`kubectl get --raw /api/v1/nodes/<node>/proxy/stats/summary`, so no metrics-server is needed) and each server pod's `/metrics` through one `kubectl port-forward` per pod, then reports both tables against the same rungs. It uses the current kubectl context, so it works on kind and on the AWS cluster alike:

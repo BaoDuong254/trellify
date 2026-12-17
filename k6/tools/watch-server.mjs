@@ -1,10 +1,12 @@
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { promisify } from "node:util";
 
 const NAMESPACE = "trellify";
 const FIRST_LOCAL_PORT = 19464;
 const DEFAULT_INTERVAL = 3;
 const FETCH_TIMEOUT_MS = 2500;
+const KUBECTL_TIMEOUT_MS = 5000;
 const FALLBACK_BUCKET_SECONDS = 30;
 const SATURATED_REPLICA_CPU = 85;
 
@@ -54,18 +56,23 @@ const parseSteps = (spec) =>
     .filter((match) => match !== null)
     .map((match) => ({ id: match[1], from: Number(match[2]), to: Number(match[3]) }));
 
-const podSample = (kubeNodes) => {
+const execFileAsync = promisify(execFile);
+
+const nodeStats = async (node) => {
+  try {
+    const { stdout } = await execFileAsync("kubectl", ["get", "--raw", `/api/v1/nodes/${node}/proxy/stats/summary`], {
+      timeout: KUBECTL_TIMEOUT_MS,
+    });
+    return JSON.parse(stdout);
+  } catch {
+    return undefined;
+  }
+};
+
+const podSample = async (kubeNodes) => {
   const byRole = {};
-  for (const node of kubeNodes) {
-    const result = kubectl(["get", "--raw", `/api/v1/nodes/${node}/proxy/stats/summary`]);
-    if (result.status !== 0) continue;
-    let summary;
-    try {
-      summary = JSON.parse(result.stdout);
-    } catch {
-      continue;
-    }
-    for (const pod of summary.pods ?? []) {
+  for (const summary of await Promise.all(kubeNodes.map(nodeStats))) {
+    for (const pod of summary?.pods ?? []) {
       if (pod.podRef?.namespace !== NAMESPACE) continue;
       const role = roleOf(pod.podRef.name);
       if (role === undefined) continue;
@@ -111,10 +118,7 @@ const nodeSample = async (port) => {
 };
 
 const sampleOnce = async (ports, kubeNodes, startedAt) => {
-  const [pods, nodes] = await Promise.all([
-    Promise.resolve().then(() => podSample(kubeNodes)),
-    Promise.all(ports.map(nodeSample)),
-  ]);
+  const [pods, nodes] = await Promise.all([podSample(kubeNodes), Promise.all(ports.map(nodeSample))]);
   return { at: Date.now(), t: (Date.now() - startedAt) / 1000, pods, nodes };
 };
 

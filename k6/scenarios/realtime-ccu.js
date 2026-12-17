@@ -86,7 +86,7 @@ export function session() {
   const startedAt = Date.now();
   const ownCards = [];
   const seen = new Set();
-  let joinedAt = 0;
+  let joinedAt = Infinity;
   let closed = false;
 
   attachSession(user);

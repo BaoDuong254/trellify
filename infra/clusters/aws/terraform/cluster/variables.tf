@@ -41,8 +41,9 @@ variable "loadgen_node_count" {
 }
 
 variable "loadgen_instance_types" {
-  type    = list(string)
-  default = ["c7i.xlarge"]
+  description = "k6 holds about 6.7 MB per VU on realtime-ccu, so 8 GB is evicted near 1000 VUs. 8 vCPU here plus 6 app nodes needs an On-Demand vCPU quota of at least 20"
+  type        = list(string)
+  default     = ["m7i.2xlarge"]
 }
 
 variable "cluster_admin_arns" {
