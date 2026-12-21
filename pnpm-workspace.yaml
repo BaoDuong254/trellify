@@ -70,7 +70,6 @@ catalog:
   commitizen: 4.3.2
   cookie: 2.0.1
   cookie-parser: 1.4.7
-  copyfiles: 2.4.1
   cors: 2.8.6
   cross-env: 10.1.0
   cz-git: 1.14.0
