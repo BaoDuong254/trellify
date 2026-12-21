@@ -66,8 +66,8 @@ The saved session holds both halves the app needs to consider a user logged in: 
 | API         | 3100  | Never collides with, or reuses, a dev server on 3000 pointed at Atlas |
 | Client      | 5174  | Same, for Vite on 5173                                                |
 | API metrics | 9474  | Same, for 9464/9465                                                   |
-| MongoDB     | 27019 | The load-test stack already uses 27018                                |
-| Redis       | 6381  | The load-test stack already uses 6380                                 |
+| MongoDB     | 27019 | The kind dev cluster forwards its MongoDB to 27020                    |
+| Redis       | 6381  | The kind dev cluster forwards its Redis to 6382                       |
 
 `e2e.env` sets `NODE_ENV=test`, which makes the API skip `apps/server/.env` completely, so the suite cannot pick up real credentials by accident. It also uses Cloudflare's Turnstile **test keys** (`1x00000000000000000000AA` site key, `1x0000000000000000000000000000000AA` secret): the widget passes without interaction and the server-side verification always succeeds, but both still need network access to `challenges.cloudflare.com`.
 
@@ -85,7 +85,7 @@ Locally `reuseExistingServer` is on: if something already answers on `:3100` or 
 
 ## CI
 
-The `e2e` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs in parallel with the main `ci` job: install, `pkg:build`, `playwright install --with-deps chromium`, `pnpm e2e:up`, `pnpm test:e2e`, and `pnpm e2e:down` even on failure.
+The `e2e` job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs in parallel with the main `ci` job: install, `pkg:build`, `playwright install --with-deps chromium`, `pnpm e2e:up`, `pnpm test:e2e`, then starts the API again for a report-only OWASP ZAP baseline scan (`zap-report` artifact), and `pnpm e2e:down` even on failure.
 
 On CI a failing test is retried once, `.only` fails the run, and failures appear as inline annotations through the `github` reporter.
 
