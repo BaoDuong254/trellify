@@ -65,15 +65,16 @@ If stdin is not a terminal and no scenario was given, it prints usage and exits 
 
 ## Scenarios
 
-| Name            | File                         | Covers                                                         |
-| --------------- | ---------------------------- | -------------------------------------------------------------- |
-| `smoke`         | `scenarios/smoke.js`         | All three flows once, sequentially                             |
-| `mixed`         | `scenarios/mixed.js`         | Main scenario: read 70% / write 25% / auth 5% in parallel      |
-| `board-read`    | `scenarios/board-read.js`    | `GET /boards` and `GET /boards/:id`                            |
-| `board-write`   | `scenarios/board-write.js`   | Create columns and cards, update, comment, move, delete        |
-| `auth`          | `scenarios/auth.js`          | `login`, `refresh_token`, `logout`                             |
-| `socket-fanout` | `scenarios/socket-fanout.js` | Holds Socket.io viewers while writers mutate the same boards   |
-| `realtime-ccu`  | `scenarios/realtime-ccu.js`  | Concurrent users: each holds a socket and acts with think time |
+| Name                | File                             | Covers                                                         |
+| ------------------- | -------------------------------- | -------------------------------------------------------------- |
+| `smoke`             | `scenarios/smoke.js`             | All three flows once, sequentially                             |
+| `mixed`             | `scenarios/mixed.js`             | Main scenario: read 70% / write 25% / auth 5% in parallel      |
+| `board-read`        | `scenarios/board-read.js`        | `GET /boards` and `GET /boards/:id`                            |
+| `board-write`       | `scenarios/board-write.js`       | Create columns and cards, update, comment, move, delete        |
+| `auth`              | `scenarios/auth.js`              | `login`, `refresh_token`, `logout`                             |
+| `board-penetration` | `scenarios/board-penetration.js` | Cache penetration: random nonexistent board ids, expects 404   |
+| `socket-fanout`     | `scenarios/socket-fanout.js`     | Holds Socket.io viewers while writers mutate the same boards   |
+| `realtime-ccu`      | `scenarios/realtime-ccu.js`      | Concurrent users: each holds a socket and acts with think time |
 
 `smoke`, `socket-fanout` and `realtime-ccu` declare their own load shape inside the script instead of calling `scenariosFor()`, so a profile does not change how they run — `pnpm k6` does not ask for one, and passing one prints a note saying it was ignored.
 

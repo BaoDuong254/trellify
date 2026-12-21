@@ -65,7 +65,7 @@ infra/
 │   ├── sealed-secrets/    Helm values
 │   └── observability/     kube-prometheus-stack values + manifests/ (dashboards, Grafana Ingress, secrets)
 ├── apps/                  WHAT the workloads are. Cluster-agnostic
-│   └── trellify/          base/ + overlays/prod/ (secrets, image tags) + overlays/dev/ (kind + Tilt) + jobs/ (one-off, applied by hand)
+│   └── trellify/          base/ + overlays/prod/ (secrets, image tags) + overlays/dev/ (kind + Tilt) + overlays/loadtest/ (k6) + jobs/ (one-off, applied by hand)
 └── clusters/              WHERE things run. Only what differs per cluster
     ├── homelab/           k3s on Proxmox - production
     │   ├── bootstrap/     root-app.yaml, applied once by hand
@@ -92,6 +92,7 @@ Every Application name is the same on both clusters (`platform-cloudflared`, `tr
 | ingress-nginx         | `4.15.1`    | Helm, values = `platform/ingress-nginx/values.yaml` + `clusters/<name>/ingress-nginx/values.yaml` |
 | sealed-secrets        | `2.19.2`    | Helm                                                                                              |
 | kube-prometheus-stack | `88.5.2`    | Helm. `enableRemoteWriteReceiver` is on so local k6 runs can push results in                      |
+| cluster-autoscaler    | `9.59.0`    | Helm, AWS only                                                                                    |
 | cloudflared           | `2026.10.3` | Image tag in `platform/cloudflared/deployment.yaml`, shared by both clusters                      |
 
 ## How ArgoCD Manages This
@@ -201,12 +202,12 @@ ArgoCD detects the new commit → syncs → rolling update
         └─ build apps/client → wrangler deploy → Cloudflare Workers
 ```
 
-Three details worth knowing:
+Details worth knowing:
 
 - **`[skip ci]` is what stops the loop.** The bump commit lands on `main`, the same branch the build workflow watches. That marker keeps GitHub from starting a second run, which would build a new tag, which would commit again, forever.
 - **`latest` exists but is never what gets deployed.** The overlay always pins the `sha-<short>` tag, so whatever is running traces back to exactly one commit - and a rollback is a Git operation, not a registry operation.
 - **A nightly run patches the base images without a code change.** At 19:00 UTC the workflow Trivy-scans the server image the overlay pins; only if it has a fixable HIGH or CRITICAL CVE in an OS (Alpine) package does it rebuild that same commit as `sha-<short>-<YYYYMMDDHHMM>` and bump. `APK_UPGRADE_DATE` changes daily, so the `apk upgrade` layer is rebuilt rather than restored from the GHA cache. The bump is dropped if a regular deploy moved the overlay during the rebuild. A manual `workflow_dispatch` also gets the timestamped tag, so rebuilding a deployed commit still rolls the pods.
-- **Manifests are validated before ArgoCD sees them.** `.github/workflows/infra.yml` runs on every change under `infra/**`: every directory holding a `kustomization.yaml` is built and piped through `kubeconform -strict`, with CRD schemas (SealedSecret, ServiceMonitor, PrometheusRule, Application) from the datreeio CRDs catalog, along with `root-app.yaml` and the one-off Jobs. A new manifest folder therefore needs a `kustomization.yaml`, or it is never checked. Helm `values.yaml` files are skipped because they are not Kubernetes objects. The Terraform stacks get `fmt -check` and `validate`.
+- **Manifests are validated before ArgoCD sees them.** `.github/workflows/infra.yml` runs on every push and pull request to `main` and `dev`: every directory holding a `kustomization.yaml` is built and piped through `kubeconform -strict`, with CRD schemas (SealedSecret, ServiceMonitor, PrometheusRule, Application) from the datreeio CRDs catalog, along with `root-app.yaml` and the one-off Jobs. A new manifest folder therefore needs a `kustomization.yaml`, or it is never checked. Helm `values.yaml` files are skipped because they are not Kubernetes objects. The Terraform stacks get `fmt -check` and `validate`.
 - **Images are signed and scanned, not verified in-cluster.** Admission-time verification (Kyverno, policy-controller) would cost the node RAM for little gain on a single-owner cluster. Check a deployed digest by hand: `cosign verify ghcr.io/baoduong254/trellify-server@<digest> --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-identity-regexp 'github.com/BaoDuong254/trellify'`. HIGH and CRITICAL findings, fixable or not, land in the repository's Security tab.
 - **The client deploys independently of any cluster.** `deploy-client` builds with `VITE_API_ENDPOINT=https://trellify-api.duonggiabao.com`, so the UI ships even while the cluster is down and the server catches up when ArgoCD next syncs. A `git revert` of the bump commit only rolls back the server; the client rolls back with `wrangler rollback`.
 
@@ -296,7 +297,7 @@ A cold standby on EKS in `ap-southeast-1`. It does not exist while the homelab i
 
 All paths are relative to `infra/clusters/aws/`. `terraform/cluster` holds every resource that costs money, and a single `destroy` removes all of it. EBS volumes are the one thing Kubernetes creates outside Terraform: PVCs are provisioned by the EBS CSI driver, and deleting the cluster never deletes them. So the `orphan_cleanup` resource runs **last** on destroy. The EKS module depends on it, so it outlives the nodes. It deletes every volume tagged `Cluster=trellify-dr` (the CSI driver's `extraVolumeTags`) plus the EKS log group that the control plane sometimes recreates while it shuts down. It runs PowerShell on Windows and bash elsewhere, and needs the `aws` CLI on PATH. Because the data is deleted with the cluster, finish the failback dump to R2 **before** destroying.
 
-**The AWS cluster is a 1:1 copy of the homelab, never a subset.** It runs the same AppProjects and the same seven Applications under the same names, plus ArgoCD's own Ingress and one AWS-only Application, `platform-cluster-autoscaler`. Its tunnel routes the same `*.duonggiabao.com` and apex rules as `clusters/homelab/cloudflared/configmap.yaml`. `active_origin` moves **every** tunnel record together, `trellify.`, `argocd.` and `grafana.`, so after a failover all three are served by AWS. Cloudflare Access and WAF rules are attached to the hostname, not the origin, so they keep applying unchanged. Parity can be checked at any time by diffing the two `argocd/` builds; `platform-cluster-autoscaler` is the one expected extra on the AWS side.
+**The AWS cluster is a 1:1 copy of the homelab, never a subset.** It runs the same AppProjects and the same seven Applications under the same names, plus ArgoCD's own Ingress and one AWS-only Application, `platform-cluster-autoscaler`. Its tunnel routes the same `*.duonggiabao.com` and apex rules as `clusters/homelab/cloudflared/configmap.yaml`. `active_origin` moves **every** tunnel record together, `trellify-api.`, `argocd.` and `grafana.`, so after a failover all three are served by AWS (the client stays on Cloudflare Workers). Cloudflare Access and WAF rules are attached to the hostname, not the origin, so they keep applying unchanged. Parity can be checked at any time by diffing the two `argocd/` builds; `platform-cluster-autoscaler` is the one expected extra on the AWS side.
 
 Every difference is listed below. Each one is either forced by the platform or adds capacity; none removes a component. Keep it that way: a new Application, Ingress or hostname on the homelab goes into `clusters/aws` (and `tunnel_records`) in the same commit.
 

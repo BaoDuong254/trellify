@@ -35,11 +35,7 @@ A full-stack project management platform with real-time collaboration, drag-and-
   - [🔦 Lighthouse Audits](#-lighthouse-audits)
     - [Scanning authenticated pages](#scanning-authenticated-pages)
     - [Why it does not run in GitHub Actions](#why-it-does-not-run-in-github-actions)
-  - [🔄 Git Workflow](#-git-workflow)
-    - [Commit Message Convention](#commit-message-convention)
-    - [Hooks](#hooks)
-    - [Branch Naming](#branch-naming)
-    - [Standard Workflow](#standard-workflow)
+  - [🤝 Contributing](#-contributing)
 
 ## ✨ Features
 
@@ -138,63 +134,14 @@ Then run `pnpm install` from the root.
 
 ### 4. Environment Configuration
 
-Create `.env` files for both client and server:
+Copy the example files and fill in the values:
 
-**Server (.env in `apps/server/`):**
-
-```env
-# Server configuration
-PORT=3000
-NODE_ENV=development
-
-# Client configuration
-CLIENT_URL=http://localhost:5173
-
-# Database configuration
-MONGODB_URI=your_mongodb_uri
-DATABASE_NAME=your_database_name
-
-# Brevo configuration
-BREVO_API_KEY=your_brevo_api_key
-
-# Admin configuration
-ADMIN_EMAIL_ADDRESS=your_admin_email
-ADMIN_EMAIL_NAME=your_admin_name
-
-# JWT configuration
-ACCESS_TOKEN_SECRET_SIGNATURE=your_access_token_secret
-ACCESS_TOKEN_LIFE=your_access_token_life
-REFRESH_TOKEN_SECRET_SIGNATURE=your_refresh_token_secret
-REFRESH_TOKEN_LIFE=your_refresh_token_life
-
-# Cookie configuration
-COOKIE_MAX_AGE=your_cookie_max_age
-
-# Cloudinary configuration
-CLOUDINARY_CLOUD_NAME=your_cloudinary_cloud_name
-CLOUDINARY_API_KEY=your_cloudinary_api_key
-CLOUDINARY_API_SECRET=your_cloudinary_api_secret
-
-# Redis cloud configuration
-REDIS_URL=your_redis_url
-
-# BullMQ configuration
-QUEUE_PREFIX=trellify
-WORKER_CONCURRENCY=5
-
-# Turnstile configuration, use 1x0000000000000000000000000000000AA for dev mode
-TURNSTILE_SECRET_KEY=your_turnstile_secret_key
+```bash
+cp apps/server/.env.example apps/server/.env
+cp apps/client/.env.example apps/client/.env
 ```
 
-**Client (.env in `apps/client/`):**
-
-```env
-# API Configuration - server origin only, the client appends /api/v1 itself
-VITE_API_ENDPOINT=http://localhost:3000
-
-# Turnstile Site Key, use 1x00000000000000000000AA for dev mode
-VITE_TURNSTILE_SITE_KEY=your-turnstile-site-key
-```
+The `.env.example` files are the source of truth for every variable and its default. The server needs real credentials for MongoDB, Redis, Brevo (email), Cloudinary (avatars) and the JWT secrets; the cache, bloom filter, rate-limit and port variables can keep their defaults. For Turnstile in development use Cloudflare's always-pass test keys: `1x0000000000000000000000000000000AA` (server secret) and `1x00000000000000000000AA` (client site key).
 
 > **Note**
 >
@@ -300,6 +247,8 @@ The API host has two public paths: `/api` goes to the server (rate limited), and
 | `CLOUDFLARE_ACCOUNT_ID`         | Cloudflare account the client deploys to        |
 | `TELEGRAM_TO`, `TELEGRAM_TOKEN` | Build success / failure notifications           |
 | `SONAR_TOKEN`                   | SonarCloud scan in the CI workflow              |
+| `SENTRY_AUTH_TOKEN`             | Uploads client source maps to Sentry            |
+| `MY_RELEASE_PLEASE_TOKEN`       | Lets release-please open and update its PR      |
 
 > **Important**
 > Runtime configuration for the cluster does **not** come from these secrets — it comes from `infra/apps/trellify/base/config-server.env` and the SealedSecrets in `infra/apps/trellify/overlays/prod/`. When you add a new environment variable, update those as well, or the pod fails Zod validation at startup and never becomes ready.
@@ -369,8 +318,10 @@ No test run touches real services or data:
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs two jobs in parallel:
 
-- **`ci`**: lint → knip → knip:production → format check → CSP hash check → `pkg:build` → `typecheck` → `apps:build` → `pnpm test` → SonarCloud. `pnpm test` writes `lcov` coverage for the server, client and shared packages, and SonarCloud picks it up.
-- **`e2e`**: installs Chromium, starts `e2e/docker-compose.yml` and runs Playwright. On CI a failing test is retried once and reported as an inline annotation.
+- **`ci`**: `pnpm audit --prod` → lint → knip → knip:production → format check → CSP hash check → `pkg:build` → `typecheck` → `apps:build` → `pnpm test` → SonarCloud. `pnpm test` writes `lcov` coverage for the server, client and shared packages, and SonarCloud picks it up.
+- **`e2e`**: installs Chromium, starts `e2e/docker-compose.yml` and runs Playwright, then a report-only OWASP ZAP baseline scan against the local API (`zap-report` artifact). On CI a failing test is retried once and reported as an inline annotation.
+
+[`.github/workflows/infra.yml`](.github/workflows/infra.yml) validates the Kubernetes manifests and Terraform (see [`infra/README.md`](infra/README.md)). `ci`, `e2e`, `validate` and CodeQL are required checks on `main`.
 
 When the `e2e` job fails it uploads the Playwright HTML report, including screenshots and traces of the failing tests, as the **`playwright-report`** artifact, kept for 7 days. Find it at **Actions → the failed run → Summary → Artifacts**, unzip it, and open it with:
 
@@ -429,7 +380,7 @@ tilt down
 | `k6:peak-rps`    | Peak RPS from a `--ts` time-series file       |
 | `k6:traffic-mix` | Derive the real traffic mix from Prometheus   |
 
-Scenarios: `smoke`, `mixed`, `board-read`, `board-write`, `auth`, `socket-fanout`, `realtime-ccu`.
+Scenarios: `smoke`, `mixed`, `board-read`, `board-write`, `auth`, `board-penetration`, `socket-fanout`, `realtime-ccu`.
 Profiles: `smoke`, `baseline`, `load`, `stress`, `spike`, `soak`, `capacity`.
 Flags: `--prom` pushes to Prometheus, `--ts` writes a time-series file for `pnpm k6:peak-rps`, `--watch` samples pod CPU and event loop lag, `--aws` runs on the EKS cluster.
 
@@ -475,108 +426,10 @@ Cloudflare's Bot Fight Mode is on for the zone and answers GitHub-hosted runners
 
 Local numbers are only as clean as the machine: antivirus web protection that injects scripts into pages (Kaspersky does) keeps the network busy until Lighthouse gives up after 45 seconds and roughly halves the performance score. Exclude `trellify.duonggiabao.com` from it before scanning, and delete `.unlighthouse/` to avoid reading old reports.
 
-## 🔄 Git Workflow
+## 🤝 Contributing
 
-### Commit Message Convention
+Branch off `main` (`feature/*`, `bugfix/*`, `hotfix/*`), write [Conventional Commits](https://www.conventionalcommits.org/) (`pnpm cz` for a guided prompt), and open a pull request using the PR template. Git hooks are managed by [lefthook](https://github.com/evilmartians/lefthook) and installed on `pnpm install`; the pre-commit hook runs gitleaks, the lockfile and CSP hash checks, knip, Prettier and ESLint, so [gitleaks](https://github.com/gitleaks/gitleaks) must be on `PATH`. Tests are not part of any hook; CI is the gate.
 
-The project uses [Conventional Commits](https://www.conventionalcommits.org/):
-
-```bash
-<type>[optional scope]: <description>
-
-[optional body]
-
-[optional footer(s)]
-```
-
-**Types:**
-
-- `feat`: New feature
-- `fix`: Bug fix
-- `docs`: Documentation update
-- `style`: Formatting changes that don't affect code logic
-- `refactor`: Code refactoring
-- `perf`: Performance improvement
-- `test`: Adding or fixing tests
-- `chore`: Build tasks, package manager configs, etc.
-
-**Examples:**
-
-```bash
-git commit -m "feat(auth): add user login functionality"
-git commit -m "fix(api): resolve user data fetching issue"
-git commit -m "docs: update installation guide"
-git commit -m "style(client): format code with prettier"
-```
-
-### Hooks
-
-Git hooks are managed by [lefthook](https://github.com/evilmartians/lefthook) and configured in `lefthook.yaml`. They are installed automatically by the `prepare` script on `pnpm install`:
-
-- **pre-commit**:
-  1. Verify `pnpm-lock.yaml` is in sync (`scripts/check-lockfile.sh`)
-  2. Verify the CSP hashes for the client's inline scripts (`scripts/check-csp-hashes.sh`)
-  3. Run `knip` to detect unused files, exports, and dependencies
-  4. Format staged files with Prettier
-  5. Run `pnpm lint:fix`
-- **commit-msg**: Validate the message against Conventional Commits via commitlint
-- **post-commit**: Print a success message
-
-> **Note**
-> `knip` also runs in CI (both `knip` and `knip:production`). An exported symbol nobody imports, or a dependency nobody uses, will fail the build - delete it or wire it up rather than leaving it dangling.
->
-> The test suites are not part of any hook - run `pnpm test` (and `pnpm test:e2e` when touching user flows) before pushing, or let CI run them. See [🧪 Automated Testing](#-automated-testing).
-
-### Branch Naming
-
-- `main`: Production branch
-- `feature/feature-name`: For new features
-- `bugfix/bug-description`: For bug fixes
-- `hotfix/issue-description`: For urgent production issues
-
-### Standard Workflow
-
-1. **Create a new branch**
-   Always branch off from the latest version of `main`.
-
-   ```bash
-   git checkout main
-   git pull origin main
-   git checkout -b feature/your-feature-name
-   ```
-
-2. **Work on your feature**
-   Make your code changes and commit them using the [Conventional Commits](https://www.conventionalcommits.org/) format:
-
-   ```bash
-   git add .
-   git commit -m "feat(auth): add login functionality"
-   ```
-
-3. **Rebase with the latest main branch**
-   Before pushing, make sure your branch is up to date with `main`:
-
-   ```bash
-   git fetch origin
-   git rebase origin/main
-   ```
-
-4. **Push your branch to remote**
-
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-
-5. **Create a Pull Request (PR)**
-   Open a PR to merge your branch into `main` using the project’s PR template.
-   Wait for review and approval before merging.
-
-6. **After Merge — Sync and Clean Up**
-   Once your PR is merged:
-
-   ```bash
-   git checkout main
-   git pull origin main
-   git branch -d feature/your-feature-name     # delete local branch
-   git push origin --delete feature/your-feature-name   # delete remote branch
-   ```
+- [CONTRIBUTING.md](.github/CONTRIBUTING.md) - setup, commit and PR workflow, required checks, review and merge rules
+- [CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md)
+- [SECURITY.md](.github/SECURITY.md) - report vulnerabilities privately, never in a public issue
