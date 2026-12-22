@@ -7,7 +7,7 @@ React 19 + Vite + SWC frontend, served from Cloudflare Workers in production.
 **Page → Container Component → Presentational Component → UI Primitive**
 
 - **Pages** (`src/pages/`) — route components; connect to Redux, orchestrate data fetching
-- **Components** (`src/components/`) — reusable UI built on MUI 7; style via the `sx` prop
+- **Components** (`src/components/`) — reusable UI built on MUI (version in the pnpm catalog); style via the `sx` prop
 - **Redux** (`src/redux/`) — Redux Toolkit slices: `activeBoard`, `user`, `activeCard`, `notifications`; only `user` is persisted to localStorage via redux-persist
 - **APIs** (`src/apis/index.ts`) — Axios functions over the shared client in `src/utils/http.ts`
 - **Real-time** — Socket.io client in `src/socketClient.ts`; board subscription lives in `src/hooks/useBoardSocket.ts`
