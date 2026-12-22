@@ -23,7 +23,8 @@ pnpm be start:worker:dev     # worker only
 pnpm be start:debug          # API with --inspect=9229
 
 pnpm lint | lint:fix | format:fix | typecheck
-pnpm knip && pnpm knip:production   # pre-commit AND CI; a failure blocks the commit
+pnpm knip                    # pre-commit AND CI; a failure blocks the commit
+pnpm knip:production         # CI only; run it before pushing
 bash scripts/check-csp-hashes.sh    # pre-commit AND CI
 
 pnpm pkg:build && pnpm apps:build && pnpm start:prod   # order matters — packages export from dist/
@@ -78,7 +79,7 @@ Internal packages skip the catalog and use `"workspace:*"`. `pnpm-workspace.yaml
 
 ## Environment Variables
 
-Copy the `.env.example` in both `apps/server/` and `apps/client/` to `.env`. Both apps validate env with Zod at startup (`apps/server/src/config/environment.ts`, `apps/client/src/config/env.ts`) and **throw on the first invalid or missing variable** — add any new variable to the schema and to `.env.example` together. A new server variable also needs adding to `infra/apps/trellify/base/config-server.env` or SealedSecrets.
+Copy the `.env.example` in both `apps/server/` and `apps/client/` to `.env`. The server validates env with Zod at startup (`apps/server/src/config/environment.ts`) and **throws on an invalid or missing required variable**. The client (`apps/client/src/config/env.ts`) uses plain checks: it throws only when `VITE_TURNSTILE_SITE_KEY` is missing, and a missing `VITE_API_ENDPOINT` becomes an empty string. Add any new variable to the matching file and to `.env.example` together. A new server variable also needs adding to `infra/apps/trellify/base/config-server.env` or SealedSecrets.
 
 ## Git Conventions
 
