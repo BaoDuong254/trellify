@@ -140,4 +140,4 @@ cleanupUnusedCatalogs: true
 engineStrict: true
 saveExact: true
 savePrefix: ""
-nodeVersion: 26.13.0
+nodeVersion: 26.15.1
