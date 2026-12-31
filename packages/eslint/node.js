@@ -33,6 +33,8 @@ export default [
       "unicorn/no-top-level-assignment-in-function": "off",
       "unicorn/prefer-ternary": "off",
       "unicorn/no-asterisk-prefix-in-documentation-comments": "off",
+      "unicorn/prefer-options-parameter": "off",
+      "unicorn/prefer-string-coercion": "off",
     },
   },
 ];
