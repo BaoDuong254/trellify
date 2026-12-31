@@ -22,7 +22,7 @@ cp apps/client/.env.example apps/client/.env
 pnpm start:dev                                 # client (5173), API (3000) and BullMQ worker
 ```
 
-- **Node and pnpm** are pinned in the root `package.json`: pnpm `12.15.0` via `packageManager`, and Node `26.13.0` via `devEngines.runtime`, which pnpm downloads and uses for every script whatever `node -v` says.
+- **Node and pnpm** are pinned in the root `package.json`: pnpm via `packageManager`, and Node via `devEngines.runtime`, which pnpm downloads and uses for every script whatever `node -v` says.
 - **gitleaks** must be on `PATH` for the pre-commit hook (`winget install Gitleaks.Gitleaks`, or see the [gitleaks releases](https://github.com/gitleaks/gitleaks/releases)).
 - **Docker** is needed for the server integration tests and the E2E suite.
 
