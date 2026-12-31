@@ -24,7 +24,7 @@ patches:
     name: trellify-worker
 
 images:
-- digest: sha256:639dc082ca2abf80607faa1587f97bb0f1e7ef112c4dfbf5cb27e0938672a596
+- digest: sha256:44d0ee10ec710802f7ba1e92dc2d2948ee4b066c3ac40e575006c7382c79d729
   name: ghcr.io/baoduong254/trellify-server
   newName: ghcr.io/baoduong254/trellify-server
-  newTag: sha-e4477f8
+  newTag: sha-45f44f2
