@@ -427,8 +427,8 @@ catalogs:
       specifier: 4.0.0
       version: 4.0.0
     mongodb:
-      specifier: 7.8.0
-      version: 7.8.0
+      specifier: 7.9.0
+      version: 7.9.0
     morgan:
       specifier: 1.12.1
       version: 1.12.1
@@ -800,7 +800,7 @@ importers:
         version: 4.18.1
       mongodb:
         specifier: 'catalog:'
-        version: 7.8.0
+        version: 7.9.0
       morgan:
         specifier: 'catalog:'
         version: 1.12.1(supports-color@5.5.0)
@@ -927,7 +927,7 @@ importers:
         version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
       mongodb:
         specifier: 'catalog:'
-        version: 7.8.0
+        version: 7.9.0
       typescript:
         specifier: 'catalog:'
         version: 6.0.3
@@ -7208,8 +7208,8 @@ packages:
     resolution: {integrity: sha512-5I/pX3C2gPEz1EDdYMdZwBx1b/jE/f+J+KItSUJ02uQZ66bbe7kHKjv2uqCHJWaMCagem3dyfWqoAcv+XYZ6aw==}
     engines: {node: '>=20.19.0'}
 
-  mongodb@7.8.0:
-    resolution: {integrity: sha512-p2NKagbQ41+daACG/ZSvhTzeAo+DoEyWE9Cmpf/SyP3pTC43+X0mwKE/44PpKtCxp5wOxnXz+t2pXEZRSkt9Yg==}
+  mongodb@7.9.0:
+    resolution: {integrity: sha512-HfpNb8qmfmNxno+Ml5JgHn/nyshK+8xF4ESLCXedRKuGLGRyAvkjcpjk19T2Q+rqC6/FlnZKll4if21R6xs/Tg==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
       '@aws-sdk/credential-providers': ^3.806.0
@@ -16639,7 +16639,7 @@ snapshots:
       '@types/whatwg-url': 13.0.0
       whatwg-url: 15.1.0
 
-  mongodb@7.8.0:
+  mongodb@7.9.0:
     dependencies:
       '@mongodb-js/saslprep': 1.6.7
       bson: 7.4.0
